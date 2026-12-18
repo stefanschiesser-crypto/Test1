@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Klötzchen-Lauf</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #1b1d23;
+      font-family: system-ui, sans-serif;
+      color: #e8e8ec;
+    }
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 12px;
+      box-sizing: border-box;
+    }
+    canvas {
+      width: 100%;
+      max-width: 1000px;
+      aspect-ratio: 800 / 480;
+      border-radius: 10px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+      background: #6ec6ff;
+    }
+    .hilfe {
+      font-size: 0.9rem;
+      color: #9a9ca6;
+      text-align: center;
+      line-height: 1.7;
+    }
+    kbd {
+      background: #2c3039;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-family: inherit;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="spiel" width="800" height="480"></canvas>
+  <div class="hilfe">
+    <kbd>←</kbd> <kbd>→</kbd> laufen ·
+    <kbd>Leertaste</kbd> oder <kbd>↑</kbd> springen ·
+    <kbd>Shift</kbd> gedrückt halten zum Rennen ·
+    <kbd>Enter</kbd> Start
+  </div>
+
+  <script>
+    const canvas = document.getElementById("spiel");
+    const ctx = canvas.getContext("2d");
+
+    const T = 32;          // Größe einer Kachel in Pixeln
+    const SPALTEN = 220;   // Länge des Levels in Kacheln
+    const ZEILEN = 15;     // Höhe des Levels in Kacheln
+    const ZIEL_X = 210 * T;
+
+    // Zeichen in der Karte:
+    // .  leer        #  Boden       B  Baustein (zerbrechlich)
+    // S  Sternblock  =  leerer Block   X  Steinblock   o  Münze
+    const FEST = "#BS=X";
+
+    let karte, gegner, spieler, partikel, stoesse;
+    let punkte = 0, muenzen = 0, leben = 3;
+    let zustand = "start";   // start, spiel, tot, gewonnen, vorbei
+    let totZeit = 0;
+    let kamX = 0;
+    let zeit = 0;
+
+    // ---------- Level bauen ----------
+
+    function levelBauen() {
+      const k = [];
+      for (let y = 0; y < ZEILEN; y++) k.push(new Array(SPALTEN).fill("."));
+
+      const setze = (x, y, z) => {
+        if (x >= 0 && x < SPALTEN && y >= 0 && y < ZEILEN) k[y][x] = z;
+      };
+      const reihe = (x1, x2, y, z) => { for (let x = x1; x <= x2; x++) setze(x, y, z); };
+      const saeule = (x, hoehe) => { for (let i = 0; i < hoehe; i++) setze(x, 12 - i, "X"); };
+
+      // Boden mit Gruben
+      const gruben = [[38, 40], [84, 86], [131, 134], [170, 172]];
+      for (let x = 0; x < SPALTEN; x++) {
+        if (gruben.some(([a, b]) => x >= a && x <= b)) continue;
+        setze(x, 13, "#");
+        setze(x, 14, "#");
+      }
+
+      // Abschnitt 1
+      setze(16, 9, "S");
+      setze(20, 9, "B"); setze(21, 9, "S"); setze(22, 9, "B"); setze(23, 9, "S"); setze(24, 9, "B");
+      setze(22, 5, "S");
+      reihe(28, 31, 11, "o");
+      setze(33, 12, "X"); saeule(34, 2);
+      setze(38, 10, "o"); setze(39, 9, "o"); setze(40, 10, "o");
+
+      // Abschnitt 2
+      reihe(46, 52, 9, "B"); setze(49, 9, "S");
+      reihe(54, 59, 6, "B"); reihe(54, 59, 5, "o");
+      saeule(66, 2);
+      saeule(74, 3);
+      reihe(78, 80, 9, "S");
+      setze(84, 10, "o"); setze(85, 9, "o"); setze(86, 10, "o");
+
+      // Abschnitt 3
+      reihe(92, 95, 10, "B");
+      reihe(97, 100, 7, "B"); reihe(97, 100, 6, "o");
+      setze(105, 9, "B"); setze(106, 9, "S"); setze(107, 9, "B"); setze(108, 9, "S");
+      saeule(112, 1); saeule(113, 2); saeule(114, 3); saeule(115, 4); saeule(116, 4);
+      saeule(119, 4); saeule(120, 3); saeule(121, 2); saeule(122, 1);
+      reihe(124, 128, 8, "o");
+      reihe(132, 133, 10, "B"); reihe(132, 133, 9, "o");
+
+      // Abschnitt 4
+      reihe(140, 148, 9, "B"); setze(142, 9, "S"); setze(146, 9, "S");
+      reihe(155, 165, 11, "o");
+      saeule(158, 2);
+      saeule(163, 3);
+      setze(170, 10, "o"); setze(171, 9, "o"); setze(172, 10, "o");
+
+      // Abschnitt 5 und Treppe zum Ziel
+      reihe(178, 182, 9, "B"); setze(180, 9, "S");
+      for (let i = 0; i < 8; i++) saeule(195 + i, i + 1);
+      reihe(196, 202, 3, "o");
+
+      return k;
+    }
+
+    function gegnerBauen() {
+      // [Spalte, Zeile der Fläche, auf der der Gegner steht]
+      const orte = [
+        [26, 13], [44, 13], [52, 13], [64, 13], [70, 13], [80, 13],
+        [96, 13], [103, 13], [110, 13], [124, 13], [127, 13], [144, 9],
+        [150, 13], [160, 13], [166, 13], [180, 13], [185, 13]
+      ];
+      return orte.map(([x, flaeche]) => ({
+        x: x * T + 3, y: flaeche * T - 22, w: 26, h: 22,
+        vx: -1, vy: 0, aktiv: false, tot: false, totZeit: 0, weg: false
+      }));
+    }
+
+    function levelStarten() {
+      karte = levelBauen();
+      gegner = gegnerBauen();
+      spieler = {
+        x: 3 * T, y: 13 * T - 34, w: 20, h: 34,
+        vx: 0, vy: 0, blick: 1, lauf: 0, amBoden: false, sprungGehalten: true
+      };
+      partikel = [];
+      stoesse = [];
+      kamX = 0;
+    }
+
+    function neuesSpiel() {
+      punkte = 0;
+      muenzen = 0;
+      leben = 3;
+      levelStarten();
+      zustand = "spiel";
+    }
+
+    // ---------- Eingabe ----------
+
+    const tasten = { links: false, rechts: false, sprung: false, rennen: false };
+
+    function tasteSetzen(e, gedrueckt) {
+      switch (e.code) {
+        case "ArrowLeft": case "KeyA": tasten.links = gedrueckt; break;
+        case "ArrowRight": case "KeyD": tasten.rechts = gedrueckt; break;
+        case "Space": case "ArrowUp": case "KeyW": tasten.sprung = gedrueckt; break;
+        case "ShiftLeft": case "ShiftRight": tasten.rennen = gedrueckt; break;
+        default: return;
+      }
+      e.preventDefault();
+    }
+
+    document.addEventListener("keydown", (e) => {
+      tasteSetzen(e, true);
+      const startTaste = e.code === "Enter" || e.code === "Space";
+      if (startTaste && (zustand === "start" || zustand === "vorbei" || zustand === "gewonnen")) {
+        neuesSpiel();
+      }
+    });
+    document.addEventListener("keyup", (e) => tasteSetzen(e, false));
+    canvas.addEventListener("click", () => {
+      if (zustand === "start" || zustand === "vorbei" || zustand === "gewonnen") neuesSpiel();
+    });
+
+    // ---------- Kollision ----------
+
+    function istFest(tx, ty) {
+      if (tx < 0 || tx >= SPALTEN) return true;   // Wände am Levelrand
+      if (ty < 0 || ty >= ZEILEN) return false;
+      return FEST.includes(karte[ty][tx]);
+    }
+
+    function bewegeX(e) {
+      e.x += e.vx;
+      const oben = Math.floor(e.y / T);
+      const unten = Math.floor((e.y + e.h - 0.01) / T);
+      if (e.vx > 0) {
+        const tx = Math.floor((e.x + e.w) / T);
+        for (let ty = oben; ty <= unten; ty++) {
+          if (istFest(tx, ty)) { e.x = tx * T - e.w; return true; }
+        }
+      } else if (e.vx < 0) {
+        const tx = Math.floor(e.x / T);
+        for (let ty = oben; ty <= unten; ty++) {
+          if (istFest(tx, ty)) { e.x = (tx + 1) * T; return true; }
+        }
+      }
+      return false;
+    }
+
+    // Gibt den Block zurück, an den von unten gestoßen wurde
+    function bewegeY(e) {
+      e.y += e.vy;
+      e.amBoden = false;
+      const links = Math.floor(e.x / T);
+      const rechts = Math.floor((e.x + e.w - 0.01) / T);
+      if (e.vy > 0) {
+        const ty = Math.floor((e.y + e.h) / T);
+        for (let tx = links; tx <= rechts; tx++) {
+          if (istFest(tx, ty)) {
+            e.y = ty * T - e.h;
+            e.vy = 0;
+            e.amBoden = true;
+            return null;
+          }
+        }
+      } else if (e.vy < 0) {
+        const ty = Math.floor(e.y / T);
+        let treffer = null;
+        const mitte = e.x + e.w / 2;
+        for (let tx = links; tx <= rechts; tx++) {
+          if (istFest(tx, ty)) {
+            if (treffer === null || Math.abs(tx * T + T / 2 - mitte) < Math.abs(treffer * T + T / 2 - mitte)) {
+              treffer = tx;
+            }
+          }
+        }
+        if (treffer !== null) {
+          e.y = (ty + 1) * T;
+          e.vy = 0;
+          return { tx: treffer, ty };
+        }
+      }
+      return null;
+    }
+
+    function ueberlappen(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    // ---------- Spiellogik ----------
+
+    function muenzeDazu() {
+      muenzen++;
+      punkte += 10;
+      if (muenzen % 100 === 0) leben++;
+    }
+
+    function kopfstoss(tx, ty) {
+      if (tx < 0 || tx >= SPALTEN || ty < 0) return;
+      const z = karte[ty][tx];
+      if (z === "S") {
+        karte[ty][tx] = "=";
+        muenzeDazu();
+        punkte += 90;
+        stoesse.push({ tx, ty, t: 10 });
+        partikel.push({ art: "muenze", x: tx * T + T / 2, y: ty * T, vx: 0, vy: -7, leben: 30 });
+      } else if (z === "B") {
+        karte[ty][tx] = ".";
+        punkte += 50;
+        for (const [vx, vy] of [[-2, -7], [2, -7], [-1.5, -4], [1.5, -4]]) {
+          partikel.push({ art: "stueck", x: tx * T + T / 2, y: ty * T + T / 2, vx, vy, leben: 60 });
+        }
+      }
+      // Gegner, die auf dem Block stehen, fliegen weg
+      for (const g of gegner) {
+        if (!g.tot && Math.abs(g.y + g.h - ty * T) < 2 && g.x + g.w > tx * T && g.x < (tx + 1) * T) {
+          g.tot = true;
+          g.totZeit = 30;
+          punkte += 100;
+        }
+      }
+    }
+
+    function sterben(mitSprung) {
+      zustand = "tot";
+      totZeit = 100;
+      spieler.vx = 0;
+      spieler.vy = mitSprung ? -10 : 0;
+    }
+
+    function schritt() {
+      zeit++;
+
+      // Partikel und Block-Stöße laufen immer weiter
+      for (const t of partikel) {
+        t.x += t.vx;
+        t.y += t.vy;
+        t.vy += 0.5;
+        t.leben--;
+      }
+      partikel = partikel.filter((t) => t.leben > 0);
+      for (const s of stoesse) s.t--;
+      stoesse = stoesse.filter((s) => s.t > 0);
+
+      if (zustand === "tot") {
+        spieler.vy = Math.min(spieler.vy + 0.5, 12);
+        spieler.y += spieler.vy;
+        totZeit--;
+        if (totZeit <= 0) {
+          leben--;
+          if (leben <= 0) zustand = "vorbei";
+          else { levelStarten(); zustand = "spiel"; }
+        }
+        return;
+      }
+      if (zustand !== "spiel") return;
+
+      const p = spieler;
+
+      // Laufen
+      const maxTempo = tasten.rennen ? 5 : 3;
+      if (tasten.links && !tasten.rechts) {
+        p.vx -= 0.35;
+        p.blick = -1;
+      } else if (tasten.rechts && !tasten.links) {
+        p.vx += 0.35;
+        p.blick = 1;
+      } else {
+        p.vx *= p.amBoden ? 0.8 : 0.95;
+        if (Math.abs(p.vx) < 0.1) p.vx = 0;
+      }
+      if (Math.abs(p.vx) > maxTempo) {
+        p.vx = Math.sign(p.vx) * Math.max(maxTempo, Math.abs(p.vx) - 0.3);
+      }
+
+      // Springen (je länger gedrückt, desto höher)
+      if (tasten.sprung && !p.sprungGehalten && p.amBoden) {
+        p.vy = -(10.5 + Math.abs(p.vx) * 0.25);
+        p.amBoden = false;
+      }
+      p.sprungGehalten = tasten.sprung;
+      if (!tasten.sprung && p.vy < -4) p.vy = -4;
+
+      p.vy = Math.min(p.vy + 0.5, 12);
+
+      if (bewegeX(p)) p.vx = 0;
+      const stoss = bewegeY(p);
+      if (stoss) kopfstoss(stoss.tx, stoss.ty);
+
+      if (p.amBoden) p.lauf += Math.abs(p.vx) * 0.15;
+
+      // Münzen einsammeln
+      const links = Math.floor(p.x / T), rechts = Math.floor((p.x + p.w - 0.01) / T);
+      const oben = Math.floor(p.y / T), unten = Math.floor((p.y + p.h - 0.01) / T);
+      for (let ty = Math.max(0, oben); ty <= Math.min(ZEILEN - 1, unten); ty++) {
+        for (let tx = links; tx <= rechts; tx++) {
+          if (karte[ty][tx] === "o") {
+            karte[ty][tx] = ".";
+            muenzeDazu();
+          }
+        }
+      }
+
+      // In eine Grube gefallen
+      if (p.y > ZEILEN * T) { sterben(false); return; }
+
+      // Gegner
+      for (const g of gegner) {
+        if (!g.aktiv) {
+          if (g.x < kamX + canvas.width + 64) g.aktiv = true;
+          else continue;
+        }
+        if (g.tot) { g.totZeit--; continue; }
+
+        g.vy = Math.min(g.vy + 0.5, 12);
+        const altesTempo = g.vx;
+        if (bewegeX(g)) g.vx = -altesTempo;
+        bewegeY(g);
+        if (g.y > ZEILEN * T) { g.weg = true; continue; }
+
+        if (ueberlappen(p, g)) {
+          if (p.vy > 0 && p.y + p.h - g.y < 14) {
+            // Von oben draufgesprungen
+            g.tot = true;
+            g.totZeit = 30;
+            punkte += 100;
+            p.vy = tasten.sprung ? -11 : -7;
+          } else {
+            sterben(true);
+            return;
+          }
+        }
+      }
+      gegner = gegner.filter((g) => !g.weg && !(g.tot && g.totZeit <= 0));
+
+      // Ziel erreicht
+      if (p.x + p.w / 2 > ZIEL_X) {
+        punkte += leben * 1000;
+        zustand = "gewonnen";
+      }
+
+      // Kamera folgt der Figur
+      const ziel = p.x + p.w / 2 - canvas.width * 0.4;
+      kamX = Math.max(0, Math.min(ziel, SPALTEN * T - canvas.width));
+    }
+
+    // ---------- Zeichnen ----------
+
+    function baustein(px, py, farbe, noppen) {
+      ctx.fillStyle = farbe;
+      ctx.fillRect(px, py, T, T);
+      ctx.fillStyle = "rgba(255,255,255,0.25)";
+      ctx.fillRect(px, py, T, 3);
+      ctx.fillRect(px, py, 3, T);
+      ctx.fillStyle = "rgba(0,0,0,0.25)";
+      ctx.fillRect(px, py + T - 3, T, 3);
+      ctx.fillRect(px + T - 3, py, 3, T);
+      if (noppen) {
+        for (const nx of [px + 5, px + 19]) {
+          ctx.fillStyle = farbe;
+          ctx.fillRect(nx, py - 4, 8, 5);
+          ctx.fillStyle = "rgba(255,255,255,0.3)";
+          ctx.fillRect(nx, py - 4, 8, 2);
+          ctx.fillStyle = "rgba(0,0,0,0.2)";
+          ctx.fillRect(nx + 6, py - 4, 2, 5);
+        }
+      }
+    }
+
+    function erde(px, py, tx, ty) {
+      ctx.fillStyle = "#8a5a2b";
+      ctx.fillRect(px, py, T, T);
+      ctx.fillStyle = "#74481f";
+      const s = (tx * 7 + ty * 13) % 5;
+      ctx.fillRect(px + 4 + s * 3, py + 6, 4, 3);
+      ctx.fillRect(px + 20 - s * 2, py + 20, 5, 3);
+    }
+
+    function stern(cx, cy, r, farbe) {
+      ctx.fillStyle = farbe;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const winkel = -Math.PI / 2 + (i * Math.PI) / 5;
+        const radius = i % 2 === 0 ? r : r * 0.45;
+        ctx.lineTo(cx + Math.cos(winkel) * radius, cy + Math.sin(winkel) * radius);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function muenze(cx, cy) {
+      const breite = Math.max(1.5, Math.abs(Math.sin(zeit * 0.08)) * 9);
+      ctx.fillStyle = "#e0a000";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, breite, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffd84a";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, breite * 0.65, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function wolke(x, y) {
+      ctx.fillStyle = "rgba(255,255,255,0.9)";
+      ctx.beginPath();
+      ctx.arc(x, y, 22, 0, Math.PI * 2);
+      ctx.arc(x + 25, y - 12, 28, 0, Math.PI * 2);
+      ctx.arc(x + 55, y, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(x, y, 55, 22);
+    }
+
+    function hintergrund() {
+      const verlauf = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      verlauf.addColorStop(0, "#5fb8ff");
+      verlauf.addColorStop(1, "#bfe6ff");
+      ctx.fillStyle = verlauf;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Wolken (bewegen sich langsamer als die Kamera)
+      for (let i = 0; i < 4; i++) {
+        let wx = i * 300 - kamX * 0.3;
+        wx = ((wx % 1200) + 1200) % 1200 - 150;
+        wolke(wx, 60 + (i % 2) * 45);
+      }
+
+      // Hügel
+      for (let i = 0; i < 3; i++) {
+        let hx = i * 500 - kamX * 0.5;
+        hx = ((hx % 1500) + 1500) % 1500 - 250;
+        ctx.fillStyle = i % 2 ? "#7cc17a" : "#68b06a";
+        ctx.beginPath();
+        ctx.ellipse(hx, 13 * T, 190, 110 + (i % 2) * 40, 0, Math.PI, 0);
+        ctx.fill();
+      }
+    }
+
+    function zeichneKarte() {
+      const von = Math.max(0, Math.floor(kamX / T) - 1);
+      const bis = Math.min(SPALTEN - 1, Math.floor((kamX + canvas.width) / T) + 1);
+      for (let ty = 0; ty < ZEILEN; ty++) {
+        for (let tx = von; tx <= bis; tx++) {
+          const z = karte[ty][tx];
+          if (z === ".") continue;
+          const px = Math.round(tx * T - kamX);
+          let py = ty * T;
+          const stoss = stoesse.find((s) => s.tx === tx && s.ty === ty);
+          if (stoss) py -= Math.sin((stoss.t / 10) * Math.PI) * 8;
+          const obenFrei = ty === 0 || !FEST.includes(karte[ty - 1][tx]);
+
+          switch (z) {
+            case "#":
+              if (obenFrei) baustein(px, py, "#3fa34d", true);
+              else erde(px, py, tx, ty);
+              break;
+            case "B": baustein(px, py, "#d9622b", obenFrei); break;
+            case "X": baustein(px, py, "#8b93a1", obenFrei); break;
+            case "S":
+              baustein(px, py, "#f2b705", obenFrei);
+              stern(px + T / 2, py + T / 2 + 1, 10, "#fff8d6");
+              break;
+            case "=": baustein(px, py, "#9c7a54", obenFrei); break;
+            case "o": muenze(px + T / 2, py + T / 2); break;
+          }
+        }
+      }
+    }
+
+    function zeichneZiel() {
+      const x = ZIEL_X - 2 * T - kamX;
+      if (x > canvas.width + 50 || x < -6 * T) return;
+      const oben = 6 * T;
+      const unten = 13 * T;
+      // Pfosten
+      for (const px of [x, x + 4 * T]) {
+        ctx.fillStyle = "#e8e8ec";
+        ctx.fillRect(px, oben, 10, unten - oben);
+        ctx.fillStyle = "rgba(0,0,0,0.2)";
+        ctx.fillRect(px + 7, oben, 3, unten - oben);
+      }
+      // Banner mit Schachbrettmuster
+      const bx = x + 10, bw = 4 * T - 10, bh = 40;
+      for (let i = 0; i < bw / 10; i++) {
+        for (let j = 0; j < 2; j++) {
+          ctx.fillStyle = (i + j) % 2 ? "#1c1e22" : "#ffffff";
+          ctx.fillRect(bx + i * 10, oben + j * 10, Math.min(10, bw - i * 10), 10);
+        }
+      }
+      ctx.fillStyle = "#c8102e";
+      ctx.fillRect(bx, oben + 20, bw, bh - 20);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("ZIEL", bx + bw / 2, oben + 36);
+    }
+
+    // Klemmbaustein-Figur: gelber Kopf, eckiger Oberkörper, Klauenhände, Blockbeine
+    function zeichneFigur(x, y, blick, phase, inLuft) {
+      const HAUT = "#f6c90e", HEMD = "#d0312d", HOSE = "#1d4ed8", HAARE = "#5b3a1e";
+      ctx.save();
+      ctx.translate(Math.round(x + 10), Math.round(y + 34));
+
+      const schwung = inLuft ? 3 : Math.sin(phase) * 3;
+
+      // Beine (hinteres Bein etwas dunkler)
+      ctx.fillStyle = "#173ea8";
+      ctx.fillRect(-9 - schwung * blick, -10, 8, 10);
+      ctx.fillStyle = HOSE;
+      ctx.fillRect(1 + schwung * blick, -10, 8, 10);
+      ctx.fillStyle = "rgba(0,0,0,0.25)";
+      ctx.fillRect(-9 - schwung * blick, -2, 8, 2);
+      ctx.fillRect(1 + schwung * blick, -2, 8, 2);
+
+      // Hüfte
+      ctx.fillStyle = "#1a46c4";
+      ctx.fillRect(-9, -12, 18, 2);
+
+      // Oberkörper (Trapez)
+      ctx.fillStyle = HEMD;
+      ctx.beginPath();
+      ctx.moveTo(-9, -12);
+      ctx.lineTo(9, -12);
+      ctx.lineTo(6.5, -22);
+      ctx.lineTo(-6.5, -22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      ctx.fillRect(-2, -19, 4, 4);
+
+      // Arme mit Klauenhänden
+      const armSchwung = inLuft ? -3 : -schwung;
+      for (const seite of [-1, 1]) {
+        const ay = -21 + (seite === blick ? armSchwung : -armSchwung) * 0.6;
+        const ax = seite * 9 - 2;
+        ctx.fillStyle = HEMD;
+        ctx.fillRect(ax, ay, 4, 7);
+        ctx.fillStyle = HAUT;
+        ctx.beginPath();
+        ctx.arc(ax + 2, ay + 9, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#b8930a";
+        ctx.beginPath();
+        ctx.arc(ax + 2, ay + 9.5, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Hals und Kopf
+      ctx.fillStyle = HAUT;
+      ctx.fillRect(-3, -23, 6, 1);
+      ctx.beginPath();
+      ctx.roundRect(-6.5, -32, 13, 9, 3);
+      ctx.fill();
+
+      // Noppe auf dem Kopf
+      ctx.fillRect(-3.5, -34, 7, 2.5);
+
+      // Haare
+      ctx.fillStyle = HAARE;
+      ctx.beginPath();
+      ctx.roundRect(-7, -33, 14, 3.5, 2);
+      ctx.fill();
+      ctx.fillRect(blick > 0 ? -7 : 4, -31, 3, 6);
+
+      // Gesicht
+      const fx = blick * 1.5;
+      ctx.fillStyle = "#1c1e22";
+      ctx.beginPath();
+      ctx.arc(-2.3 + fx, -27.5, 1.1, 0, Math.PI * 2);
+      ctx.arc(2.3 + fx, -27.5, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#1c1e22";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(fx, -26.8, 2.2, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function zeichneGegner(g) {
+      const x = Math.round(g.x - kamX), y = g.y;
+      if (x < -40 || x > canvas.width + 40) return;
+      if (g.tot) {
+        ctx.fillStyle = "#7b3fb5";
+        ctx.beginPath();
+        ctx.ellipse(x + g.w / 2, y + g.h - 4, g.w / 2, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+      const tritt = Math.floor(zeit / 8) % 2 ? 2 : 0;
+      ctx.fillStyle = "#2b1640";
+      ctx.fillRect(x + 2 + tritt, y + g.h - 5, 8, 5);
+      ctx.fillRect(x + g.w - 10 - tritt, y + g.h - 5, 8, 5);
+
+      ctx.fillStyle = "#7b3fb5";
+      ctx.beginPath();
+      ctx.ellipse(x + g.w / 2, y + g.h - 5, g.w / 2, g.h - 5, 0, Math.PI, 0);
+      ctx.fill();
+      ctx.fillRect(x, y + g.h - 6, g.w, 2);
+
+      const d = g.vx < 0 ? -1.5 : 1.5;
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(x + g.w / 2 - 5, y + 9, 4, 0, Math.PI * 2);
+      ctx.arc(x + g.w / 2 + 5, y + 9, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#1c1e22";
+      ctx.beginPath();
+      ctx.arc(x + g.w / 2 - 5 + d, y + 10, 2, 0, Math.PI * 2);
+      ctx.arc(x + g.w / 2 + 5 + d, y + 10, 2, 0, Math.PI * 2);
+      ctx.fill();
+      // Böse Augenbrauen
+      ctx.strokeStyle = "#2b1640";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + g.w / 2 - 9, y + 3);
+      ctx.lineTo(x + g.w / 2 - 2, y + 6);
+      ctx.moveTo(x + g.w / 2 + 9, y + 3);
+      ctx.lineTo(x + g.w / 2 + 2, y + 6);
+      ctx.stroke();
+    }
+
+    function zeichnePartikel() {
+      for (const t of partikel) {
+        const x = t.x - kamX;
+        if (t.art === "muenze") {
+          muenze(x, t.y);
+        } else {
+          ctx.fillStyle = "#d9622b";
+          ctx.fillRect(x - 5, t.y - 5, 10, 10);
+          ctx.fillStyle = "rgba(0,0,0,0.25)";
+          ctx.fillRect(x - 5, t.y + 3, 10, 2);
+        }
+      }
+    }
+
+    function text(inhalt, x, y, groesse, ausrichtung) {
+      ctx.font = "bold " + groesse + "px system-ui, sans-serif";
+      ctx.textAlign = ausrichtung || "left";
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fillText(inhalt, x + 2, y + 2);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(inhalt, x, y);
+    }
+
+    function anzeige() {
+      text("PUNKTE " + String(punkte).padStart(6, "0"), 16, 30, 18);
+      text("MÜNZEN × " + muenzen, canvas.width / 2, 30, 18, "center");
+      text("LEBEN × " + leben, canvas.width - 16, 30, 18, "right");
+    }
+
+    function ueberlagerung(titel, zeilen) {
+      ctx.fillStyle = "rgba(10, 12, 20, 0.6)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      text(titel, canvas.width / 2, 180, 44, "center");
+      zeilen.forEach((z, i) => text(z, canvas.width / 2, 240 + i * 32, 20, "center"));
+    }
+
+    function zeichnen() {
+      hintergrund();
+      zeichneZiel();
+      zeichneKarte();
+      for (const g of gegner) zeichneGegner(g);
+      zeichnePartikel();
+
+      const p = spieler;
+      zeichneFigur(p.x - kamX, p.y, p.blick, p.lauf, !p.amBoden);
+
+      if (zustand !== "start") anzeige();
+
+      if (zustand === "start") {
+        ueberlagerung("Klötzchen-Lauf", [
+          "Lauf bis ins Ziel, sammle Münzen und spring auf die Krabbler.",
+          "Drücke Enter oder klicke zum Starten."
+        ]);
+      } else if (zustand === "vorbei") {
+        ueberlagerung("Spiel vorbei", ["Punkte: " + punkte, "Drücke Enter für ein neues Spiel."]);
+      } else if (zustand === "gewonnen") {
+        ueberlagerung("Geschafft!", [
+          "Punkte: " + punkte + "  ·  Münzen: " + muenzen,
+          "Drücke Enter für ein neues Spiel."
+        ]);
+      }
+    }
+
+    // ---------- Spielschleife (60 Schritte pro Sekunde) ----------
+
+    levelStarten();
+    let letzteZeit = performance.now();
+    let rest = 0;
+    const SCHRITT = 1000 / 60;
+
+    function schleife(jetzt) {
+      rest += Math.min(jetzt - letzteZeit, 100);
+      letzteZeit = jetzt;
+      while (rest >= SCHRITT) {
+        schritt();
+        rest -= SCHRITT;
+      }
+      zeichnen();
+      requestAnimationFrame(schleife);
+    }
+    requestAnimationFrame(schleife);
+  </script>
+</body>
+</html>

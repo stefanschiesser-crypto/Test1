@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ARD Sport-Dokus</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, sans-serif;
+      background: #0f1a2e;
+      color: #e8ecf4;
+      padding: 32px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .kopf {
+      width: 100%;
+      max-width: 1000px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .kopf img { height: 40px; filter: brightness(0) invert(1); }
+    .kopf h1 { margin: 0; font-size: 1.6rem; flex: 1; }
+    .zurueck { color: #9fb3d9; text-decoration: none; font-size: 0.95rem; }
+    .zurueck:hover { color: #fff; }
+
+    .inhalt {
+      width: 100%;
+      max-width: 1000px;
+      display: grid;
+      grid-template-columns: 1fr 300px;
+      gap: 20px;
+    }
+    @media (max-width: 800px) {
+      .inhalt { grid-template-columns: 1fr; }
+    }
+
+    video {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 10px;
+      display: block;
+    }
+
+    .titel { margin: 12px 0 4px; font-size: 1.2rem; }
+    .info { margin: 0; color: #9fb3d9; font-size: 0.95rem; }
+    .fehler { margin-top: 8px; color: #ff8a8a; display: none; }
+
+    .liste { display: flex; flex-direction: column; gap: 10px; }
+
+    .eintrag {
+      text-align: left;
+      background: #1a2a47;
+      color: inherit;
+      border: 2px solid transparent;
+      border-radius: 10px;
+      padding: 12px 14px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .eintrag:hover { background: #22365a; }
+    .eintrag.aktiv { border-color: #4f8cff; background: #22365a; }
+    .eintrag strong { display: block; margin-bottom: 4px; }
+    .eintrag span { font-size: 0.85rem; color: #9fb3d9; }
+  </style>
+</head>
+<body>
+  <div class="kopf">
+    <img src="bilder/ard-logo.svg" alt="ARD">
+    <h1>Sport-Dokus</h1>
+    <a class="zurueck" href="felder.html">← Zurück zu den Feldern</a>
+  </div>
+
+  <div class="inhalt">
+    <div>
+      <video id="video" controls preload="metadata"></video>
+      <h2 class="titel" id="titel"></h2>
+      <p class="info" id="info"></p>
+      <p class="fehler" id="fehler">Das Video wurde nicht gefunden. Liegt die Datei im Ordner „videos“?</p>
+    </div>
+    <div class="liste" id="liste"></div>
+  </div>
+
+  <script>
+    // Die Videos liegen im Ordner "videos" neben dieser Datei
+    const DOKUS = [
+      {
+        titel: "Geheimsache Doping: Im Windschatten",
+        info: "Sportschau · 2025 · 44 Min.",
+        datei: "videos/doping-im-windschatten.mp4"
+      },
+      {
+        titel: "Die Doku zum „Tor des Monats“",
+        info: "Sportschau · 2024 · 44 Min.",
+        datei: "videos/tor-des-monats.mp4"
+      },
+      {
+        titel: "Gold in Tokio?",
+        info: "rbb · 2021 · 45 Min.",
+        datei: "videos/gold-in-tokio.mp4"
+      }
+    ];
+
+    const video = document.getElementById("video");
+    const titel = document.getElementById("titel");
+    const info = document.getElementById("info");
+    const fehler = document.getElementById("fehler");
+    const liste = document.getElementById("liste");
+    const knoepfe = [];
+
+    function dokuLaden(nummer, abspielen) {
+      const doku = DOKUS[nummer];
+      fehler.style.display = "none";
+      video.src = doku.datei;
+      titel.textContent = doku.titel;
+      info.textContent = doku.info;
+      knoepfe.forEach((k, i) => k.classList.toggle("aktiv", i === nummer));
+      if (abspielen) video.play().catch(() => {});
+    }
+
+    video.addEventListener("error", () => { fehler.style.display = "block"; });
+
+    DOKUS.forEach((doku, i) => {
+      const knopf = document.createElement("button");
+      knopf.className = "eintrag";
+      knopf.innerHTML = "<strong></strong><span></span>";
+      knopf.querySelector("strong").textContent = doku.titel;
+      knopf.querySelector("span").textContent = doku.info;
+      knopf.addEventListener("click", () => dokuLaden(i, true));
+      liste.appendChild(knopf);
+      knoepfe.push(knopf);
+    });
+
+    dokuLaden(0, false);
+  </script>
+</body>
+</html>

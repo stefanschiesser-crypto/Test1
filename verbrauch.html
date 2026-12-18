@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verbrauchsdaten</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, sans-serif;
+      background: #f2f3f5;
+      color: #1c1e22;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 16px;
+    }
+
+    h1 { margin: 0 0 4px; font-size: 1.7rem; }
+    .untertitel { margin: 0 0 28px; color: #666b75; }
+
+    .karte {
+      width: 100%;
+      max-width: 960px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      margin-bottom: 24px;
+    }
+
+    .felder {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 16px;
+    }
+
+    .feld { display: flex; flex-direction: column; gap: 6px; }
+
+    label { font-weight: 600; font-size: 0.95rem; }
+    .einheit { font-weight: 400; color: #666b75; }
+
+    input {
+      font-size: 1rem;
+      padding: 10px 12px;
+      border: 1px solid #c9ccd3;
+      border-radius: 8px;
+      width: 100%;
+    }
+    input:focus { outline: 2px solid #2563eb; outline-offset: 1px; }
+
+    /* ---------- Diagramme ---------- */
+    .diagramme {
+      --serie-1: #257de0;
+      --serie-2: #f47230;
+      --gitter: #e7e7e7;
+      --achse: #c2c2c2;
+      --text-2: #666666;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 24px;
+    }
+    .diagramm h3 { margin: 0 0 2px; font-size: 1rem; }
+    .diagramm .unter { margin: 0 0 8px; font-size: 0.85rem; color: var(--text-2); }
+    .zeichnung { position: relative; }
+    .zeichnung svg { display: block; width: 100%; overflow: visible; }
+    .zeichnung text { font-family: system-ui, sans-serif; font-size: 11px; fill: var(--text-2); font-variant-numeric: tabular-nums; }
+    .treffer { fill: transparent; cursor: default; outline: none; }
+    .treffer:hover, .treffer:focus { fill: rgba(0, 0, 0, 0.04); }
+
+    .legende { display: flex; gap: 16px; margin: 0 0 8px; font-size: 0.85rem; color: var(--text-2); }
+    .legende span { display: inline-flex; align-items: center; gap: 6px; }
+    .farbfeld { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+    .tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: #fff;
+      border: 1px solid rgba(11, 11, 11, 0.1);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.85rem;
+      white-space: nowrap;
+      transform: translate(-50%, -100%);
+      display: none;
+      z-index: 2;
+    }
+    .tooltip strong { display: block; margin-bottom: 4px; }
+    .tooltip .reihe { display: flex; align-items: center; gap: 6px; }
+    .tooltip .wert { margin-left: auto; padding-left: 12px; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+    details { margin-top: 20px; }
+    summary { cursor: pointer; color: #2563eb; font-size: 0.95rem; }
+    details table { margin-top: 12px; }
+
+    .knopf {
+      margin-top: 20px;
+      font-size: 1rem;
+      font-weight: 600;
+      padding: 12px 20px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      cursor: pointer;
+    }
+    .knopf:hover { background: #1d4ed8; }
+
+    .meldung { margin-top: 12px; min-height: 1.2em; font-size: 0.95rem; }
+    .meldung.fehler { color: #c8102e; }
+    .meldung.ok { color: #15803d; }
+
+    h2 { margin: 0 0 16px; font-size: 1.2rem; }
+
+    .tabelle-rahmen { overflow-x: auto; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+    th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: #666b75; font-weight: 600; }
+    tfoot td { font-weight: 700; border-bottom: none; }
+
+    .loeschen {
+      background: none;
+      border: none;
+      color: #9a9ca6;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+    .loeschen:hover { color: #c8102e; }
+
+    .leer { color: #9a9ca6; text-align: center; padding: 20px; }
+  </style>
+</head>
+<body>
+  <h1>Verbrauchsdaten</h1>
+  <p class="untertitel">Gas, Wasser und Strom erfassen</p>
+
+  <div class="karte">
+    <form id="formular" novalidate>
+      <div class="felder">
+        <div class="feld">
+          <label for="datum">Datum</label>
+          <input type="date" id="datum" required>
+        </div>
+        <div class="feld gas">
+          <label for="gas">Gasverbrauch <span class="einheit">(kWh)</span></label>
+          <input type="number" id="gas" min="0" step="any" inputmode="decimal" placeholder="z. B. 850">
+        </div>
+        <div class="feld wasser">
+          <label for="wasser">Wasserverbrauch <span class="einheit">(m³)</span></label>
+          <input type="number" id="wasser" min="0" step="any" inputmode="decimal" placeholder="z. B. 9,5">
+        </div>
+        <div class="feld strom">
+          <label for="strom">Stromverbrauch <span class="einheit">(kWh)</span></label>
+          <input type="number" id="strom" min="0" step="any" inputmode="decimal" placeholder="z. B. 250">
+        </div>
+        <div class="feld erzeugung">
+          <label for="erzeugung">Stromerzeugung <span class="einheit">(kWh)</span></label>
+          <input type="number" id="erzeugung" min="0" step="any" inputmode="decimal" placeholder="z. B. 320">
+        </div>
+      </div>
+
+      <button type="submit" class="knopf">Speichern</button>
+      <div class="meldung" id="meldung"></div>
+    </form>
+  </div>
+
+  <div class="karte">
+    <h2>Verlauf nach Monaten</h2>
+    <div id="diagrammBereich"></div>
+  </div>
+
+  <div class="karte">
+    <h2>Gespeicherte Einträge</h2>
+    <div class="tabelle-rahmen">
+      <table>
+        <thead>
+          <tr>
+            <th>Datum</th>
+            <th>Gas (kWh)</th>
+            <th>Wasser (m³)</th>
+            <th>Strom (kWh)</th>
+            <th>Erzeugung (kWh)</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="eintraege"></tbody>
+        <tfoot id="summe"></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const SPEICHER_NAME = "verbrauchsdaten";
+    const FELDER = ["gas", "wasser", "strom", "erzeugung"];
+
+    const formular = document.getElementById("formular");
+    const meldung = document.getElementById("meldung");
+    const datumFeld = document.getElementById("datum");
+    const tabelle = document.getElementById("eintraege");
+    const summeZeile = document.getElementById("summe");
+
+    // Heutiges Datum vorausfüllen
+    datumFeld.value = new Date().toISOString().slice(0, 10);
+
+    // Einträge werden nur in diesem Browser gespeichert (localStorage)
+    function laden() {
+      try {
+        return JSON.parse(localStorage.getItem(SPEICHER_NAME)) || [];
+      } catch {
+        return [];
+      }
+    }
+
+    function speichern(liste) {
+      localStorage.setItem(SPEICHER_NAME, JSON.stringify(liste));
+    }
+
+    const zahl = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 2 });
+
+    function anzeigen(wert) {
+      return wert === null ? "–" : zahl.format(wert);
+    }
+
+    function datumAnzeigen(iso) {
+      const [j, m, t] = iso.split("-");
+      return t + "." + m + "." + j;
+    }
+
+    // ---------- Diagramme über die Monate ----------
+
+    const MONATSNAMEN = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+    const MAX_MONATE = 12;
+
+    const DIAGRAMME = [
+      { titel: "Gas", einheit: "kWh", serien: [{ feld: "gas", name: "Gasverbrauch", farbe: "var(--serie-1)" }] },
+      { titel: "Wasser", einheit: "m³", serien: [{ feld: "wasser", name: "Wasserverbrauch", farbe: "var(--serie-1)" }] },
+      {
+        titel: "Strom", einheit: "kWh", serien: [
+          { feld: "strom", name: "Verbrauch", farbe: "var(--serie-1)" },
+          { feld: "erzeugung", name: "Erzeugung", farbe: "var(--serie-2)" }
+        ]
+      }
+    ];
+
+    function monatLabel(schluessel) {
+      const [j, m] = schluessel.split("-");
+      return MONATSNAMEN[Number(m) - 1] + " " + j.slice(2);
+    }
+
+    // Summe je Monat; null heißt: in diesem Monat nichts eingetragen
+    function monatsWerte(liste) {
+      if (liste.length === 0) return [];
+      const summen = {};
+      for (const e of liste) {
+        const m = e.datum.slice(0, 7);
+        if (!summen[m]) summen[m] = {};
+        for (const f of FELDER) {
+          if (e[f] !== null && e[f] !== undefined) summen[m][f] = (summen[m][f] || 0) + e[f];
+        }
+      }
+      const schluessel = Object.keys(summen).sort();
+      let [j, m] = schluessel[0].split("-").map(Number);
+      const [jEnde, mEnde] = schluessel[schluessel.length - 1].split("-").map(Number);
+      const monate = [];
+      while (j < jEnde || (j === jEnde && m <= mEnde)) {
+        const k = j + "-" + String(m).padStart(2, "0");
+        const werte = { monat: k };
+        for (const f of FELDER) werte[f] = summen[k] && summen[k][f] !== undefined ? summen[k][f] : null;
+        monate.push(werte);
+        m++;
+        if (m > 12) { m = 1; j++; }
+      }
+      return monate.slice(-MAX_MONATE);
+    }
+
+    // Runde Schrittweite für die y-Achse
+    function achsenSchritte(max) {
+      if (max <= 0) return { oben: 1, schritt: 0.25 };
+      const grob = max / 4;
+      const groesse = Math.pow(10, Math.floor(Math.log10(grob)));
+      const n = grob / groesse;
+      const schritt = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * groesse;
+      return { oben: Math.ceil(max / schritt) * schritt, schritt };
+    }
+
+    function balkenPfad(x, y, b, h) {
+      const r = Math.min(4, b / 2, h);
+      return "M" + x + "," + (y + h) + "L" + x + "," + (y + r) +
+        "Q" + x + "," + y + " " + (x + r) + "," + y +
+        "L" + (x + b - r) + "," + y +
+        "Q" + (x + b) + "," + y + " " + (x + b) + "," + (y + r) +
+        "L" + (x + b) + "," + (y + h) + "Z";
+    }
+
+    function svgElement(name, attribute) {
+      const el = document.createElementNS("http://www.w3.org/2000/svg", name);
+      for (const a in attribute) el.setAttribute(a, attribute[a]);
+      return el;
+    }
+
+    function diagrammZeichnen(behaelter, monate, def) {
+      const zeichnung = document.createElement("div");
+      zeichnung.className = "zeichnung";
+      behaelter.appendChild(zeichnung);
+
+      const breite = Math.max(260, zeichnung.clientWidth);
+      const hoehe = 200;
+      const rand = { links: 48, rechts: 4, oben: 8, unten: 24 };
+      const plotB = breite - rand.links - rand.rechts;
+      const plotH = hoehe - rand.oben - rand.unten;
+
+      let max = 0;
+      for (const mo of monate) for (const s of def.serien) max = Math.max(max, mo[s.feld] || 0);
+      const { oben, schritt } = achsenSchritte(max);
+      const yPos = (w) => rand.oben + plotH - (w / oben) * plotH;
+
+      const svg = svgElement("svg", { viewBox: "0 0 " + breite + " " + hoehe, height: hoehe, role: "img",
+        "aria-label": def.titel + " je Monat in " + def.einheit });
+
+      // Gitterlinien und y-Beschriftung
+      for (let w = 0; w <= oben + 1e-9; w += schritt) {
+        const y = Math.round(yPos(w)) + 0.5;
+        svg.appendChild(svgElement("line", { x1: rand.links, x2: breite - rand.rechts, y1: y, y2: y,
+          stroke: w === 0 ? "var(--achse)" : "var(--gitter)", "stroke-width": 1 }));
+        const t = svgElement("text", { x: rand.links - 8, y: y + 4, "text-anchor": "end" });
+        t.textContent = zahl.format(w);
+        svg.appendChild(t);
+      }
+
+      const band = plotB / monate.length;
+      const k = def.serien.length;
+      const luecke = 2;
+      const balkenB = Math.max(2, Math.min(24, (band * 0.7 - luecke * (k - 1)) / k));
+      const gruppenB = k * balkenB + (k - 1) * luecke;
+      const jedeN = Math.ceil(monate.length / Math.max(1, Math.floor(plotB / 44)));
+
+      const tooltip = document.createElement("div");
+      tooltip.className = "tooltip";
+
+      monate.forEach((mo, i) => {
+        const bandX = rand.links + i * band;
+        const start = bandX + (band - gruppenB) / 2;
+
+        def.serien.forEach((s, j) => {
+          const w = mo[s.feld];
+          if (w === null || w <= 0) return;
+          const y = yPos(w);
+          svg.appendChild(svgElement("path", {
+            d: balkenPfad(start + j * (balkenB + luecke), y, balkenB, rand.oben + plotH - y),
+            fill: s.farbe
+          }));
+        });
+
+        if (i % jedeN === 0) {
+          const t = svgElement("text", { x: bandX + band / 2, y: hoehe - 6, "text-anchor": "middle" });
+          t.textContent = monatLabel(mo.monat);
+          svg.appendChild(t);
+        }
+
+        // Unsichtbare Fläche über den ganzen Monat für Maus und Tastatur
+        const treffer = svgElement("rect", { x: bandX, y: rand.oben, width: band, height: plotH,
+          class: "treffer", tabindex: 0 });
+        const zeigen = () => {
+          tooltip.innerHTML = "<strong>" + monatLabel(mo.monat) + "</strong>" +
+            def.serien.map((s) =>
+              '<div class="reihe"><span class="farbfeld" style="background:' + s.farbe + '"></span>' +
+              s.name + '<span class="wert">' +
+              (mo[s.feld] === null ? "keine Daten" : zahl.format(mo[s.feld]) + " " + def.einheit) +
+              "</span></div>").join("");
+          const hoechster = Math.max(0, ...def.serien.map((s) => mo[s.feld] || 0));
+          const x = (bandX + band / 2) / breite * zeichnung.clientWidth;
+          tooltip.style.left = Math.min(Math.max(x, 70), zeichnung.clientWidth - 70) + "px";
+          tooltip.style.top = (yPos(hoechster) - 8) + "px";
+          tooltip.style.display = "block";
+        };
+        const verstecken = () => { tooltip.style.display = "none"; };
+        treffer.addEventListener("mouseenter", zeigen);
+        treffer.addEventListener("focus", zeigen);
+        treffer.addEventListener("mouseleave", verstecken);
+        treffer.addEventListener("blur", verstecken);
+        svg.appendChild(treffer);
+      });
+
+      zeichnung.appendChild(svg);
+      zeichnung.appendChild(tooltip);
+    }
+
+    function diagrammeZeigen(liste) {
+      const bereich = document.getElementById("diagrammBereich");
+      bereich.innerHTML = "";
+      const monate = monatsWerte(liste);
+      if (monate.length === 0) {
+        bereich.innerHTML = '<p class="leer">Noch keine Daten für das Diagramm.</p>';
+        return;
+      }
+
+      const raster = document.createElement("div");
+      raster.className = "diagramme";
+      bereich.appendChild(raster);
+
+      for (const def of DIAGRAMME) {
+        const kasten = document.createElement("div");
+        kasten.className = "diagramm";
+        kasten.innerHTML = "<h3>" + def.titel + "</h3>" +
+          '<p class="unter">Summe je Monat in ' + def.einheit + "</p>";
+        if (def.serien.length > 1) {
+          const legende = document.createElement("div");
+          legende.className = "legende";
+          legende.innerHTML = def.serien.map((s) =>
+            '<span><span class="farbfeld" style="background:' + s.farbe + '"></span>' + s.name + "</span>").join("");
+          kasten.appendChild(legende);
+        }
+        raster.appendChild(kasten);
+        diagrammZeichnen(kasten, monate, def);
+      }
+
+      // Die gleichen Werte als Tabelle
+      const details = document.createElement("details");
+      details.innerHTML = "<summary>Monatswerte als Tabelle anzeigen</summary>" +
+        '<div class="tabelle-rahmen"><table><thead><tr><th>Monat</th><th>Gas (kWh)</th><th>Wasser (m³)</th>' +
+        "<th>Strom (kWh)</th><th>Erzeugung (kWh)</th></tr></thead><tbody>" +
+        monate.slice().reverse().map((mo) => "<tr><td>" + monatLabel(mo.monat) + "</td>" +
+          FELDER.map((f) => "<td>" + anzeigen(mo[f]) + "</td>").join("") + "</tr>").join("") +
+        "</tbody></table></div>";
+      bereich.appendChild(details);
+    }
+
+    let groesseTimer;
+    window.addEventListener("resize", () => {
+      clearTimeout(groesseTimer);
+      groesseTimer = setTimeout(() => diagrammeZeigen(laden()), 150);
+    });
+
+    // ---------- Tabelle der Einträge ----------
+
+    function tabelleZeigen() {
+      const liste = laden().sort((a, b) => b.datum.localeCompare(a.datum));
+      diagrammeZeigen(liste);
+      tabelle.innerHTML = "";
+      summeZeile.innerHTML = "";
+
+      if (liste.length === 0) {
+        tabelle.innerHTML = '<tr><td colspan="6" class="leer">Noch keine Einträge.</td></tr>';
+        return;
+      }
+
+      for (const eintrag of liste) {
+        const zeile = document.createElement("tr");
+        zeile.innerHTML =
+          "<td>" + datumAnzeigen(eintrag.datum) + "</td>" +
+          FELDER.map((f) => "<td>" + anzeigen(eintrag[f]) + "</td>").join("") +
+          '<td><button class="loeschen" title="Eintrag löschen">✕</button></td>';
+        zeile.querySelector(".loeschen").addEventListener("click", () => {
+          if (confirm("Eintrag vom " + datumAnzeigen(eintrag.datum) + " löschen?")) {
+            speichern(laden().filter((e) => e.id !== eintrag.id));
+            tabelleZeigen();
+          }
+        });
+        tabelle.appendChild(zeile);
+      }
+
+      // Summe je Spalte
+      const summen = FELDER.map((f) => liste.reduce((s, e) => s + (e[f] || 0), 0));
+      summeZeile.innerHTML =
+        "<tr><td>Summe</td>" +
+        summen.map((s) => "<td>" + zahl.format(s) + "</td>").join("") +
+        "<td></td></tr>";
+    }
+
+    formular.addEventListener("submit", (e) => {
+      e.preventDefault();
+      meldung.className = "meldung";
+
+      if (!datumFeld.value) {
+        meldung.textContent = "Bitte gib ein Datum ein.";
+        meldung.classList.add("fehler");
+        return;
+      }
+
+      const eintrag = { id: Date.now(), datum: datumFeld.value };
+      let irgendwasEingegeben = false;
+
+      for (const f of FELDER) {
+        const feld = document.getElementById(f);
+        if (feld.value === "") {
+          eintrag[f] = null;
+          continue;
+        }
+        const wert = Number(feld.value);
+        if (!isFinite(wert) || wert < 0) {
+          meldung.textContent = "Bitte nur Zahlen ab 0 eingeben.";
+          meldung.classList.add("fehler");
+          feld.focus();
+          return;
+        }
+        eintrag[f] = wert;
+        irgendwasEingegeben = true;
+      }
+
+      if (!irgendwasEingegeben) {
+        meldung.textContent = "Bitte fülle mindestens ein Feld aus.";
+        meldung.classList.add("fehler");
+        return;
+      }
+
+      const liste = laden();
+      liste.push(eintrag);
+      speichern(liste);
+
+      for (const f of FELDER) document.getElementById(f).value = "";
+      meldung.textContent = "Gespeichert.";
+      meldung.classList.add("ok");
+      tabelleZeigen();
+    });
+
+    tabelleZeigen();
+  </script>
+</body>
+</html>

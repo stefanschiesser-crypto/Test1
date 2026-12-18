@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kopfstand</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #1b1d23;
+    }
+
+    /* Die ganze Seite, die gedreht wird */
+    .seite {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 24px;
+      padding: 24px;
+      text-align: center;
+      background: linear-gradient(160deg, #4f8cff, #8b5cf6);
+      color: #fff;
+      transition: transform 0.8s cubic-bezier(0.65, 0, 0.35, 1);
+    }
+
+    .seite.kopf {
+      transform: rotate(180deg);
+    }
+
+    h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.5rem); }
+    p { margin: 0; font-size: 1.1rem; opacity: 0.9; max-width: 480px; }
+
+    .pfeil {
+      font-size: 4rem;
+      line-height: 1;
+    }
+
+    button {
+      font-size: 1.2rem;
+      font-weight: 700;
+      padding: 16px 32px;
+      border: none;
+      border-radius: 999px;
+      background: #fff;
+      color: #4338ca;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      transition: transform 0.15s;
+    }
+    button:hover { transform: scale(1.05); }
+    button:active { transform: scale(0.97); }
+    button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+
+    /* Ohne Animation, wenn das im System so eingestellt ist */
+    @media (prefers-reduced-motion: reduce) {
+      .seite { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="seite" id="seite">
+    <div class="pfeil">⬆️</div>
+    <h1>Hier ist oben!</h1>
+    <p id="text">Drück auf den Knopf, dann steht alles auf dem Kopf.</p>
+    <button id="knopf">Auf den Kopf stellen</button>
+  </div>
+
+  <script>
+    const seite = document.getElementById("seite");
+    const knopf = document.getElementById("knopf");
+    const text = document.getElementById("text");
+
+    knopf.addEventListener("click", () => {
+      const aufDemKopf = seite.classList.toggle("kopf");
+      knopf.textContent = aufDemKopf ? "Wieder richtig herum" : "Auf den Kopf stellen";
+      text.textContent = aufDemKopf
+        ? "Alles steht auf dem Kopf! Drück noch mal, um es umzudrehen."
+        : "Drück auf den Knopf, dann steht alles auf dem Kopf.";
+    });
+  </script>
+</body>
+</html>
