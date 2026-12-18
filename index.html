@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Videoplayer</title>
+  <title>Meine Apps</title>
   <style>
     * { box-sizing: border-box; }
 
@@ -11,295 +11,127 @@
       margin: 0;
       min-height: 100vh;
       font-family: system-ui, sans-serif;
-      background: #15171c;
-      color: #e8e8ec;
+      background: #f2f3f5;
+      color: #1c1e22;
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 32px 16px;
+      padding: 48px 16px;
     }
 
-    h1 { margin: 0 0 8px; font-size: 1.8rem; }
-    .hinweis { margin: 0 0 24px; color: #9a9ca6; }
+    h1 { margin: 0 0 4px; font-size: 2rem; }
+    .untertitel { margin: 0 0 32px; color: #666b75; }
 
-    .player {
-      position: relative;
+    .raster {
       width: 100%;
-      max-width: 900px;
-      background: #000;
-      border-radius: 12px;
-      overflow: hidden;
-      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+      max-width: 960px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 16px;
     }
 
-    .player video {
-      display: block;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      background: #000;
-      cursor: pointer;
-    }
-
-    /* Feld zum Ablegen einer Datei, solange kein Video geladen ist */
-    .ablage {
-      position: absolute;
-      inset: 0;
+    .app {
       display: flex;
-      flex-direction: column;
+      gap: 14px;
+      align-items: flex-start;
+      background: #fff;
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .app:hover { transform: translateY(-3px); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12); }
+    .app:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+
+    .symbol {
+      flex: none;
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      background: #eef2ff;
+      display: flex;
       align-items: center;
       justify-content: center;
-      gap: 12px;
-      border: 3px dashed #444;
-      border-radius: 12px;
-      color: #9a9ca6;
-      text-align: center;
-      padding: 16px;
-    }
-    .ablage.aktiv { border-color: #4f8cff; color: #e8e8ec; }
-    .ablage.versteckt { display: none; }
-
-    .knopf-gross {
-      background: #4f8cff;
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 10px 18px;
-      font-size: 1rem;
-      cursor: pointer;
-    }
-    .knopf-gross:hover { background: #3a74e0; }
-
-    .steuerung {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 12px;
-      background: #1e2128;
+      font-size: 1.6rem;
     }
 
-    .steuerung button {
-      background: none;
-      border: none;
-      color: #e8e8ec;
-      font-size: 1.1rem;
-      width: 36px;
-      height: 36px;
-      border-radius: 6px;
-      cursor: pointer;
-    }
-    .steuerung button:hover { background: #2c3039; }
-    .steuerung button:disabled { opacity: 0.4; cursor: default; }
+    .app h2 { margin: 2px 0 4px; font-size: 1.05rem; }
+    .app p { margin: 0; font-size: 0.9rem; color: #666b75; line-height: 1.4; }
 
-    .zeit {
-      font-variant-numeric: tabular-nums;
-      font-size: 0.9rem;
-      white-space: nowrap;
-      color: #c4c6ce;
-    }
-
-    input[type="range"] { accent-color: #4f8cff; cursor: pointer; }
-    #fortschritt { flex: 1; min-width: 80px; }
-    #lautstaerke { width: 80px; }
-
-    select {
-      background: #2c3039;
-      color: #e8e8ec;
-      border: none;
-      border-radius: 6px;
-      padding: 6px;
-    }
-
-    .dateiname { margin-top: 12px; color: #9a9ca6; font-size: 0.9rem; }
-
-    .tasten {
-      margin-top: 24px;
-      color: #9a9ca6;
-      font-size: 0.85rem;
-      text-align: center;
-      line-height: 1.7;
-    }
-    kbd {
-      background: #2c3039;
+    .hinweis {
+      display: inline-block;
+      margin-top: 6px;
+      font-size: 0.8rem;
+      color: #92400e;
+      background: #fef3c7;
       border-radius: 4px;
       padding: 1px 6px;
-      font-family: inherit;
-    }
-
-    @media (max-width: 600px) {
-      #lautstaerke, .geschwindigkeit { display: none; }
     }
   </style>
 </head>
 <body>
-  <h1>Videoplayer</h1>
-  <p class="hinweis">Wähle ein Video von deinem Computer aus oder zieh es in das Feld.</p>
+  <h1>Meine Apps</h1>
+  <p class="untertitel">Alle Apps auf einen Blick. Klick auf eine Karte, um sie zu öffnen.</p>
 
-  <div class="player" id="player">
-    <video id="video"></video>
+  <div class="raster">
+    <a class="app" href="felder.html">
+      <div class="symbol">🔲</div>
+      <div>
+        <h2>10 Felder</h2>
+        <p>Felder mit Links zum FC Ingolstadt, zur Homepage von 2005 und zu den Sport-Dokus.</p>
+      </div>
+    </a>
 
-    <div class="ablage" id="ablage">
-      <div>Video hierher ziehen</div>
-      <div>oder</div>
-      <button class="knopf-gross" id="auswaehlen">Video auswählen</button>
-      <input type="file" id="datei" accept="video/*" hidden>
-    </div>
+    <a class="app" href="spiel.html">
+      <div class="symbol">🧱</div>
+      <div>
+        <h2>Klötzchen-Lauf</h2>
+        <p>Jump-'n'-Run mit einer Klemmbaustein-Figur.</p>
+      </div>
+    </a>
 
-    <div class="steuerung">
-      <button id="abspielen" title="Abspielen (Leertaste)" disabled>▶</button>
-      <span class="zeit" id="zeit">0:00 / 0:00</span>
-      <input type="range" id="fortschritt" min="0" max="1000" value="0" disabled>
-      <button id="ton" title="Ton an/aus (M)">🔊</button>
-      <input type="range" id="lautstaerke" min="0" max="1" step="0.05" value="1">
-      <select id="tempo" class="geschwindigkeit" title="Geschwindigkeit">
-        <option value="0.5">0,5×</option>
-        <option value="1" selected>1×</option>
-        <option value="1.5">1,5×</option>
-        <option value="2">2×</option>
-      </select>
-      <button id="vollbild" title="Vollbild (F)">⛶</button>
-    </div>
+    <a class="app" href="spieler.html">
+      <div class="symbol">⚽</div>
+      <div>
+        <h2>Spielerauswahl</h2>
+        <p>Spieler des FC Ingolstadt und Art auswählen und bestätigen.</p>
+      </div>
+    </a>
+
+    <a class="app" href="verbrauch.html">
+      <div class="symbol">📊</div>
+      <div>
+        <h2>Verbrauchsdaten</h2>
+        <p>Gas, Wasser und Strom erfassen, mit Diagrammen über die Monate.</p>
+      </div>
+    </a>
+
+    <a class="app" href="videoplayer.html">
+      <div class="symbol">🎬</div>
+      <div>
+        <h2>Videoplayer</h2>
+        <p>Eigene Videos vom Computer abspielen.</p>
+      </div>
+    </a>
+
+    <a class="app" href="kopfstand.html">
+      <div class="symbol">🙃</div>
+      <div>
+        <h2>Kopfstand</h2>
+        <p>Ein Knopf stellt die ganze Seite auf den Kopf.</p>
+      </div>
+    </a>
+
+    <a class="app" href="doku.html">
+      <div class="symbol">📺</div>
+      <div>
+        <h2>ARD Sport-Dokus</h2>
+        <p>Drei Sport-Dokus offline anschauen.</p>
+        <span class="hinweis">Nur auf dem eigenen Computer</span>
+      </div>
+    </a>
   </div>
-
-  <div class="dateiname" id="dateiname"></div>
-
-  <div class="tasten">
-    <kbd>Leertaste</kbd> Abspielen/Pause ·
-    <kbd>←</kbd> <kbd>→</kbd> 5 Sekunden zurück/vor ·
-    <kbd>M</kbd> Ton an/aus ·
-    <kbd>F</kbd> Vollbild
-  </div>
-
-  <script>
-    const video = document.getElementById("video");
-    const player = document.getElementById("player");
-    const ablage = document.getElementById("ablage");
-    const dateiFeld = document.getElementById("datei");
-    const knopfAuswaehlen = document.getElementById("auswaehlen");
-    const knopfAbspielen = document.getElementById("abspielen");
-    const knopfTon = document.getElementById("ton");
-    const knopfVollbild = document.getElementById("vollbild");
-    const fortschritt = document.getElementById("fortschritt");
-    const lautstaerke = document.getElementById("lautstaerke");
-    const tempo = document.getElementById("tempo");
-    const zeit = document.getElementById("zeit");
-    const dateiname = document.getElementById("dateiname");
-
-    let aktuelleAdresse = null;
-
-    // Sekunden in "m:ss" oder "h:mm:ss" umwandeln
-    function zeitFormat(sekunden) {
-      if (!isFinite(sekunden)) return "0:00";
-      const s = Math.floor(sekunden % 60).toString().padStart(2, "0");
-      const m = Math.floor(sekunden / 60) % 60;
-      const h = Math.floor(sekunden / 3600);
-      return h > 0 ? h + ":" + m.toString().padStart(2, "0") + ":" + s : m + ":" + s;
-    }
-
-    function videoLaden(datei) {
-      if (!datei || !datei.type.startsWith("video/")) {
-        alert("Bitte wähle eine Videodatei aus.");
-        return;
-      }
-      if (aktuelleAdresse) URL.revokeObjectURL(aktuelleAdresse);
-      aktuelleAdresse = URL.createObjectURL(datei);
-      video.src = aktuelleAdresse;
-      ablage.classList.add("versteckt");
-      knopfAbspielen.disabled = false;
-      fortschritt.disabled = false;
-      dateiname.textContent = "Geladen: " + datei.name;
-    }
-
-    function abspielenOderPause() {
-      if (!video.src) return;
-      if (video.paused) video.play(); else video.pause();
-    }
-
-    // Datei auswählen
-    knopfAuswaehlen.addEventListener("click", () => dateiFeld.click());
-    dateiFeld.addEventListener("change", () => videoLaden(dateiFeld.files[0]));
-
-    // Datei per Ziehen und Ablegen laden
-    player.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      ablage.classList.remove("versteckt");
-      ablage.classList.add("aktiv");
-    });
-    player.addEventListener("dragleave", () => {
-      ablage.classList.remove("aktiv");
-      if (video.src) ablage.classList.add("versteckt");
-    });
-    player.addEventListener("drop", (e) => {
-      e.preventDefault();
-      ablage.classList.remove("aktiv");
-      videoLaden(e.dataTransfer.files[0]);
-    });
-
-    // Abspielen und Pause
-    knopfAbspielen.addEventListener("click", abspielenOderPause);
-    video.addEventListener("click", abspielenOderPause);
-    video.addEventListener("play", () => { knopfAbspielen.textContent = "⏸"; });
-    video.addEventListener("pause", () => { knopfAbspielen.textContent = "▶"; });
-    video.addEventListener("ended", () => { knopfAbspielen.textContent = "▶"; });
-
-    // Zeit und Fortschritt anzeigen
-    function zeitAnzeigen() {
-      zeit.textContent = zeitFormat(video.currentTime) + " / " + zeitFormat(video.duration);
-      if (video.duration) {
-        fortschritt.value = (video.currentTime / video.duration) * 1000;
-      }
-    }
-    video.addEventListener("timeupdate", zeitAnzeigen);
-    video.addEventListener("loadedmetadata", zeitAnzeigen);
-
-    // Im Video springen
-    fortschritt.addEventListener("input", () => {
-      if (video.duration) video.currentTime = (fortschritt.value / 1000) * video.duration;
-    });
-
-    // Ton
-    function tonAnzeigen() {
-      knopfTon.textContent = video.muted || video.volume === 0 ? "🔇" : "🔊";
-    }
-    knopfTon.addEventListener("click", () => { video.muted = !video.muted; tonAnzeigen(); });
-    lautstaerke.addEventListener("input", () => {
-      video.volume = lautstaerke.value;
-      video.muted = false;
-      tonAnzeigen();
-    });
-
-    // Geschwindigkeit
-    tempo.addEventListener("change", () => { video.playbackRate = tempo.value; });
-
-    // Vollbild
-    knopfVollbild.addEventListener("click", () => {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else player.requestFullscreen();
-    });
-
-    // Tastatur
-    document.addEventListener("keydown", (e) => {
-      if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
-      switch (e.key) {
-        case " ":
-          e.preventDefault();
-          abspielenOderPause();
-          break;
-        case "ArrowLeft":
-          video.currentTime = Math.max(0, video.currentTime - 5);
-          break;
-        case "ArrowRight":
-          if (video.duration) video.currentTime = Math.min(video.duration, video.currentTime + 5);
-          break;
-        case "m":
-        case "M":
-          knopfTon.click();
-          break;
-        case "f":
-        case "F":
-          knopfVollbild.click();
-          break;
-      }
-    });
-  </script>
 </body>
 </html>
