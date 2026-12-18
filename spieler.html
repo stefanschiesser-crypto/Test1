@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FC Ingolstadt – Spielerauswahl</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, sans-serif;
+      background: #f2f3f5;
+      color: #1c1e22;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 16px;
+    }
+
+    h1 { margin: 0 0 4px; font-size: 1.7rem; }
+    .untertitel { margin: 0 0 28px; color: #666b75; }
+
+    .karte {
+      width: 100%;
+      max-width: 720px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    }
+
+    .felder {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .feld {
+      flex: 1;
+      min-width: 220px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    label { font-weight: 600; font-size: 0.95rem; }
+
+    select {
+      font-size: 1rem;
+      padding: 10px 12px;
+      border: 1px solid #c9ccd3;
+      border-radius: 8px;
+      background: #fff;
+      cursor: pointer;
+    }
+    select:focus { outline: 2px solid #c8102e; outline-offset: 1px; }
+
+    .bestaetigen {
+      margin-top: 20px;
+      width: 100%;
+      font-size: 1rem;
+      font-weight: 600;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #c8102e;
+      color: #fff;
+      cursor: pointer;
+    }
+    .bestaetigen:hover { background: #a50d26; }
+    .bestaetigen:disabled { background: #c9ccd3; cursor: default; }
+
+    .ergebnis {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 8px;
+      background: #f7f8fa;
+      color: #666b75;
+    }
+    .ergebnis.fertig {
+      background: #fdecef;
+      color: #1c1e22;
+      border-left: 4px solid #c8102e;
+    }
+
+    .quelle {
+      margin-top: 20px;
+      font-size: 0.8rem;
+      color: #8a8f99;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <h1>FC Ingolstadt 04</h1>
+  <p class="untertitel">Kader der Saison 2026/27</p>
+
+  <div class="karte">
+    <div class="felder">
+      <div class="feld">
+        <label for="spieler">Spieler</label>
+        <select id="spieler">
+          <option value="">– Spieler auswählen –</option>
+        </select>
+      </div>
+
+      <div class="feld">
+        <label for="art">Art</label>
+        <select id="art">
+          <option value="">– Art auswählen –</option>
+          <option value="Studio">Studio</option>
+          <option value="Flash">Flash</option>
+        </select>
+      </div>
+    </div>
+
+    <button class="bestaetigen" id="bestaetigen" disabled>Bestätigen</button>
+
+    <div class="ergebnis" id="ergebnis">Bitte wähle einen Spieler und eine Art aus.</div>
+  </div>
+
+  <p class="quelle">Quelle: Wikipedia, Artikel „FC Ingolstadt 04“, Kader 2026/27 (Stand: 29. August 2026)</p>
+
+  <script>
+    // Kader 2026/27, sortiert nach Position und Rückennummer
+    const kader = {
+      "Tor": [
+        [1, "Markus Ponath"],
+        [40, "Rafael Eßlinger"],
+        [47, "David Klein"]
+      ],
+      "Abwehr": [
+        [2, "Noel Lakatos"],
+        [4, "Elias Decker"],
+        [6, "Georgios Antzoulas"],
+        [15, "Jonas Scholz"],
+        [19, "Linus Rosenlöcher"],
+        [20, "Yannick Deichmann"],
+        [23, "Jasper Maljojoki"],
+        [27, "Tomislav Bagarić"],
+        [32, "Simon Lorenz"]
+      ],
+      "Mittelfeld": [
+        [5, "Emre Gül"],
+        [7, "Jong-min Seo"],
+        [8, "Fredrik Carlsen"],
+        [10, "Dennis Kaygın"],
+        [11, "Sejdo Durakov"],
+        [14, "Max Plath"],
+        [18, "Keanan Bennetts"],
+        [33, "Davide-Danilo Sekulovic"],
+        [34, "Lukas Fröde"],
+        [37, "Benjamin Kanuric"],
+        [41, "Vinko Šapina"]
+      ],
+      "Angriff": [
+        [9, "Mason Toye"],
+        [13, "Lars Lokotsch"],
+        [16, "Joseph Ganda"],
+        [17, "Obed Ugondu"],
+        [28, "Nishan Velupillay"],
+        [30, "Ognjen Drakulić"]
+      ]
+    };
+
+    const auswahlSpieler = document.getElementById("spieler");
+    const auswahlArt = document.getElementById("art");
+    const ergebnis = document.getElementById("ergebnis");
+
+    // Spieler nach Position gruppiert in das Menü eintragen
+    for (const position in kader) {
+      const gruppe = document.createElement("optgroup");
+      gruppe.label = position;
+      for (const [nummer, name] of kader[position]) {
+        const eintrag = document.createElement("option");
+        eintrag.value = name;
+        eintrag.textContent = nummer + " – " + name;
+        gruppe.appendChild(eintrag);
+      }
+      auswahlSpieler.appendChild(gruppe);
+    }
+
+    const knopfBestaetigen = document.getElementById("bestaetigen");
+
+    // Knopf nur freigeben, wenn beide Felder ausgefüllt sind
+    function auswahlGeaendert() {
+      const beideGewaehlt = auswahlSpieler.value && auswahlArt.value;
+      knopfBestaetigen.disabled = !beideGewaehlt;
+      ergebnis.classList.remove("fertig");
+      ergebnis.textContent = beideGewaehlt
+        ? "Klicke auf „Bestätigen“, um deine Auswahl zu bestätigen."
+        : "Bitte wähle einen Spieler und eine Art aus.";
+    }
+
+    // Auswahl nach Klick auf den Knopf bestätigen
+    function auswahlBestaetigen() {
+      ergebnis.textContent = "✓ Bestätigt: " + auswahlSpieler.value + " – " + auswahlArt.value;
+      ergebnis.classList.add("fertig");
+    }
+
+    auswahlSpieler.addEventListener("change", auswahlGeaendert);
+    auswahlArt.addEventListener("change", auswahlGeaendert);
+    knopfBestaetigen.addEventListener("click", auswahlBestaetigen);
+  </script>
+</body>
+</html>
